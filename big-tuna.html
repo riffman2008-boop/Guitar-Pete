@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Guitar Pete's Big Tuna</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap');
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body {
+      background: radial-gradient(ellipse at center, #001a33 0%, #000814 100%);
+      color:#fff; font-family:-apple-system, sans-serif;
+      display:flex; flex-direction:column; align-items:center;
+      min-height:100vh; padding:20px;
+    }
+.logo {
+      font-family: 'Orbitron', sans-serif; font-size:32px; font-weight:900; margin:10px 0 5px 0;
+      background: linear-gradient(90deg, #00d4ff, #0099ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      text-shadow:0 0 25px rgba(0,212,255,0.4);
+    }
+.subtitle { color:#6688aa; font-size:12px; letter-spacing:3px; margin-bottom:20px; }
+.card {
+      background: rgba(0,20,40,0.85); backdrop-filter: blur(12px);
+      border: 1px solid rgba(0,212,255,0.4); border-radius: 24px;
+      padding: 25px; width: 95%; max-width: 450px; box-shadow: 0 0 50px rgba(0,212,255,0.2);
+    }
+    #note { font-family: 'Orbitron', sans-serif; font-size:110px; font-weight:900; color:#00d4ff; text-align:center; margin:10px 0; text-shadow:0 0 35px #00d4ff; }
+    #string { text-align:center; font-size:20px; color:#88aacc; margin-bottom:20px; }
+.vu-wrap { background:#000a14; border:2px solid #003366; border-radius:12px; padding:15px; margin:20px 0; }
+.vu-labels { display:flex; justify-content:space-between; font-size:10px; color:#446688; margin-bottom:5px; }
+.vu { width:100%; height:60px; background:#000510; display:flex; position:relative; border-radius:6px; overflow:hidden; }
+.vu-center { position:absolute; left:50%; width:4px; height:100%; background: linear-gradient(180deg, #00ffaa, #00d4ff); z-index:2; box-shadow:0 0 18px #00d4ff; }
+.bar { width:2%; background:#001122; margin-right:1px; transition:0.04s; }
+.bar.green { background: linear-gradient(180deg, #00ffaa, #00d4ff); box-shadow:0 0 14px #00d4ff; } /* AQUA */
+.bar.red { background: linear-gradient(180deg, #ff3366, #ff0044); box-shadow:0 0 14px #ff3366; } /* CORAL */
+    #status { text-align:center; font-size:32px; font-weight:900; height:45px; margin:15px; letter-spacing:2px; }
+.up{color:#ffaa00}.down{color:#ff3366}.good{color:#00ffaa; text-shadow:0 0 18px #00ffaa;}
+.strings { display:flex; justify-content:center; gap:8px; margin:25px 0; flex-wrap:wrap; }
+.s { width:50px; height:50px; border-radius:50%; background: linear-gradient(145deg, #001a33, #000a14); border:2px solid #003366; color:#446688; font-size:18px; font-weight:900; display:flex; align-items:center; justify-content:center; transition:0.2s; }
+.s.on { background: linear-gradient(145deg, #00d4ff, #0099ff); color:#000; border-color:#00d4ff; transform:scale(1.15); box-shadow:0 0 30px #00d4ff; }
+.btn { background: linear-gradient(90deg, #00d4ff, #0099ff); color:#000; border:none; padding:20px; width:100%; font-size:20px; font-weight:900; border-radius:16px; font-family: 'Orbitron', sans-serif; letter-spacing:1px; box-shadow:0 0 25px rgba(0,212,255,0.5); margin-bottom:15px; }
+.btn.listening { background: linear-gradient(90deg, #ff3366, #ff0044); color:#fff; box-shadow:0 0 25px rgba(255,51,102,0.5); }
+
+ /* BOTTOM MODE TABS */
+.mode-tabs { display:flex; gap:8px; width:100%; max-width:450px; justify-content:center; }
+.mode-btn {
+      flex:1; background:rgba(0,20,40,0.85); border:2px solid #003366; color:#6688aa;
+      padding:12px 0; border-radius:14px; font-size:12px; font-weight:900; cursor:pointer;
+      font-family: 'Orbitron', sans-serif; letter-spacing:1px; transition:0.2s;
+    }
+.mode-btn.active { background:linear-gradient(90deg, #00d4ff, #0099ff); color:#000; border-color:#00d4ff; box-shadow:0 0 18px #00d4ff; }
+  </style>
+</head>
+<body>
+  <div class="logo">GUITAR PETE'S</div>
+  <div class="subtitle">BIG TUNA</div>
+
+  <div class="card">
+    <div id="note">-</div>
+    <div id="string">Tap START to tune</div>
+
+    <div class="vu-wrap">
+      <div class="vu-labels"><span>FLAT</span><span>PERFECT</span><span>SHARP</span></div>
+      <div class="vu"><div class="vu-center"></div><div id="vuBars"></div></div>
+    </div>
+
+    <div id="status">READY</div>
+
+    <div class="strings" id="stringDisplay"></div>
+
+    <button class="btn" id="start">START TUNER</button>
+  </div>
+
+  <div class="mode-tabs">
+    <button class="mode-btn active" data-mode="STANDARD">STD</button>
+    <button class="mode-btn" data-mode="DROPD">DROP D</button>
+    <button class="mode-btn" data-mode="BASS">BASS</button>
+    <button class="mode-btn" data-mode="7-STRING">7-STR</button>
+  </div>
+
+<script>
+let audioCtx, analyser, isListening = false, lastPing = 0;
+let silenceFrames = 0, holdTimer = null;
+const HOLD_TIME = 3500;
+let currentMode = 'STANDARD';
+
+const tunings = {
+  STANDARD: [
+    {name:"E2", freq:82.41, id:"s6"},{name:"A2", freq:110.00, id:"s5"},{name:"D3", freq:146.83, id:"s4"},
+    {name:"G3", freq:196.00, id:"s3"},{name:"B3", freq:246.94, id:"s2"},{name:"E4", freq:329.63, id:"s1"}
+  ],
+  DROPD: [
+    {name:"D2", freq:73.42, id:"s6"},{name:"A2", freq:110.00, id:"s5"},{name:"D3", freq:146.83, id:"s4"},
+    {name:"G3", freq:196.00, id:"s3"},{name:"B3", freq:246.94, id:"s2"},{name:"E4", freq:329.63, id:"s1"}
+  ],
+  BASS: [
+    {name:"E1", freq:41.20, id:"s4"},{name:"A1", freq:55.00, id:"s3"},{name:"D2", freq:73.42, id:"s2"},{name:"G2", freq:98.00, id:"s1"}
+  ],
+  "7-STRING": [
+    {name:"B1", freq:61.74, id:"s7"},{name:"E2", freq:82.41, id:"s6"},{name:"A2", freq:110.00, id:"s5"},{name:"D3", freq:146.83, id:"s4"},
+    {name:"G3", freq:196.00, id:"s3"},{name:"B3", freq:246.94, id:"s2"},{name:"E4", freq:329.63, id:"s1"}
+  ]
+};
+
+const vuContainer = document.getElementById('vuBars');
+for(let i=0; i<50; i++){ const bar=document.createElement('div'); bar.className='bar'; vuContainer.appendChild(bar); }
+const bars=document.querySelectorAll('.bar');
+
+function renderStrings(){
+  const container = document.getElementById('stringDisplay');
+  container.innerHTML = '';
+  tunings[currentMode].forEach(s => {
+    const div = document.createElement('div');
+    div.className = 's'; div.id = s.id; div.innerText = s.name[0];
+    container.appendChild(div);
+  });
+}
+renderStrings();
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentMode = btn.dataset.mode;
+    renderStrings();
+    resetMeter();
+  }
+});
+
+function autoCorrelate(buf, rate){
+  let SIZE = buf.length;
+  let rms = 0; for (let i = 0; i < SIZE; i++) { rms += buf[i] * buf[i]; }
+  rms = Math.sqrt(rms / SIZE);
+  if (rms < 0.004) return -1;
+
+  let r1=0, r2=SIZE-1;
+  for (let i=0; i<SIZE/2; i++) if (Math.abs(buf[i])<0.1){r1=i;break;}
+  for (let i=1; i<SIZE/2; i++) if (Math.abs(buf[SIZE-i])<0.1){r2=SIZE-i;break;}
+  buf = buf.slice(r1,r2); SIZE = buf.length;
+
+  let c = new Array(SIZE).fill(0);
+  for (let i=0; i<SIZE; i++) for (let j=0; j<SIZE-i; j++) c[i] += buf[j]*buf[j+i];
+
+  let d=0; while (c[d]>c[d+1]) d++;
+  let maxval=-1, maxpos=-1;
+  for (let i=d; i<SIZE; i++) { if (c[i]>maxval){maxval=c[i]; maxpos=i;} }
+
+  let T0 = maxpos;
+  let x1=c[T0-1]||0, x2=c[T0]||0, x3=c[T0+1]||0;
+  let a=(x1+x3-2*x2)/2, b=(x3-x1)/2;
+  if(a) T0 = T0 - b/(2*a);
+  return rate/T0;
+}
+
+function findClosest(freq){
+  let closest=null,md=1000;
+  tunings[currentMode].forEach(s=>{
+    let diff=Math.abs(freq-s.freq);
+    if(s.freq < 80) diff *= 0.6;
+    if(diff<md){md=diff;closest=s;}
+  });
+  return md<closest.freq*0.18?closest:null;
+}
+
+function playPing(){
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  const o1=audioCtx.createOscillator(), g1=audioCtx.createGain();
+  o1.frequency.value=1046.5; o1.type='square';
+  g1.gain.setValueAtTime(1.0,audioCtx.currentTime);
+  g1.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.15);
+  o1.connect(g1).connect(audioCtx.destination); o1.start(); o1.stop(audioCtx.currentTime+0.15);
+  setTimeout(() => {
+    const o2=audioCtx.createOscillator(), g2=audioCtx.createGain();
+    o2.frequency.value=1318.5; o2.type='square';
+    g2.gain.setValueAtTime(1.0,audioCtx.currentTime);
+    g2.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.15);
+    o2.connect(g2).connect(audioCtx.destination); o2.start(); o2.stop(audioCtx.currentTime+0.15);
+  }, 100);
+  if('vibrate' in navigator){ navigator.vibrate([100, 50, 100, 50, 200]); }
+}
+
+function resetMeter(){
+  clearTimeout(holdTimer);
+  bars.forEach(b=>b.className='bar');
+  document.getElementById('note').innerText='-';
+  document.getElementById('string').innerText='Listen...';
+  document.getElementById('status').innerText='READY';
+  document.getElementById('status').className='';
+  document.querySelectorAll('.s').forEach(el=>el.classList.remove('on'));
+}
+
+function holdDisplay(){
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { resetMeter(); }, HOLD_TIME);
+}
+
+function updateVU(cents){
+  const center=25; const maxCents = 30; const sensitivity = 24 / maxCents;
+  let offset = Math.round(cents * sensitivity);
+  offset = Math.max(-24, Math.min(24, offset)); const activeBar = center + offset;
+  bars.forEach((bar,i)=>{
+    bar.className='bar'; if(i === center) return;
+    if(Math.abs(cents) < 7){ if(i >= center-3 && i <= center+3) bar.classList.add('green'); }
+    else if(cents < 0){ if(i < center && i >= activeBar) bar.classList.add('red'); }
+    else { if(i > center && i <= activeBar) bar.classList.add('green'); }
+  });
+}
+
+async function ensureAudioRunning(){
+  if(!audioCtx) return; if(audioCtx.state === 'suspended'){ await audioCtx.resume(); }
+}
+
+document.getElementById('start').onclick=async()=>{
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  await ensureAudioRunning();
+
+  if(!isListening){
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      analyser=audioCtx.createAnalyser();
+      analyser.fftSize=16384;
+      analyser.smoothingTimeConstant = 0.15;
+      const buffer=new Float32Array(analyser.fftSize);
+      audioCtx.createMediaStreamSource(stream).connect(analyser);
+      isListening=true; document.getElementById('start').innerText="STOP TUNER";
+      document.getElementById('start').classList.add('listening');
+
+      function update(){
+        if(!isListening) return; ensureAudioRunning();
+        analyser.getFloatTimeDomainData(buffer);
+        const pitch=autoCorrelate(buffer,audioCtx.sampleRate);
+
+        if(pitch > 35){
+          clearTimeout(holdTimer); silenceFrames = 0;
+          const s=findClosest(pitch);
+          if(s){
+            document.getElementById('note').innerText=s.name[0];
+            document.getElementById('string').innerText=s.name;
+            document.querySelectorAll('.s').forEach(el=>el.classList.remove('on'));
+            document.getElementById(s.id)?.classList.add('on');
+            let cents=1200*Math.log(pitch/s.freq)/Math.log(2);
+            updateVU(cents);
+            let status=document.getElementById('status');
+            if(Math.abs(cents)<7){
+              status.innerText="IN TUNE"; status.className="good";
+              if(Date.now()-lastPing>1200){ playPing(); lastPing=Date.now(); }
+            } else if(cents<-7){ status.innerText="TUNE UP"; status.className="up"; }
+            else if(cents>7){ status.innerText="TUNE DOWN"; status.className="down"; }
+          }
+        } else { silenceFrames++; if(silenceFrames > 5){ holdDisplay(); } }
+        requestAnimationFrame(update);
+      }
+      update();
+    }catch(e){ alert("Allow microphone access"); }
+  } else {
+    isListening=false; document.getElementById('start').innerText="START TUNER";
+    document.getElementById('start').classList.remove('listening'); resetMeter();
+  }
+}
+document.addEventListener('click', ensureAudioRunning);
+</script>
+</body>
+</html>
